@@ -87,7 +87,7 @@ class RouterOsApi(
         }
         val data = ByteArray(len); var offset = 0
         while (offset < len) { val count = input.read(data, offset, len-offset); if (count < 0) error("Unexpected EOF"); offset += count }
-        String(data, Charsets.UTF_8)
+        return String(data, Charsets.UTF_8)
     }
     private fun readByte(input: BufferedInputStream): Int { val v=input.read(); if(v<0) error("Unexpected EOF"); return v }
 }
