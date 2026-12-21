@@ -54,7 +54,7 @@ class RouterOsApi(
                 error(sentence.joinToString(" "))
             }
         }
-        rows
+        return@withContext rows
     }
 
     suspend fun close() = withContext(Dispatchers.IO) {
