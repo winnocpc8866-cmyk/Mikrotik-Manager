@@ -36,7 +36,12 @@ class PppUser(
     val mac: String get() = session?.get("caller-id").orEmpty()
     val uptime: String get() = session?.get("uptime").orEmpty()
 
-    /** Bytes in and out for the current session. Zero when offline. */
+    /** Bytes the customer uploaded in the current session (router receive). Zero when offline. */
+    val bytesIn: Long get() = session?.get("bytes-in")?.toLongOrNull() ?: 0L
+
+    /** Bytes the customer downloaded in the current session (router transmit). Zero when offline. */
+    val bytesOut: Long get() = session?.get("bytes-out")?.toLongOrNull() ?: 0L
+
     val totalBytes: Long
         get() = (session?.get("bytes-in")?.toLongOrNull() ?: 0L) +
             (session?.get("bytes-out")?.toLongOrNull() ?: 0L)
