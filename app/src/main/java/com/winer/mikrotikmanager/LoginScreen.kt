@@ -61,10 +61,10 @@ fun LoginScreen(vm: RouterViewModel) {
 
     var tab by rememberSaveable { mutableStateOf(TAB_LOGIN) }
     var address by rememberSaveable { mutableStateOf("192.168.88.1") }
-    var port by rememberSaveable { mutableStateOf(defaultPort(true).toString()) }
+    var port by rememberSaveable { mutableStateOf(defaultPort(false).toString()) }
     var user by rememberSaveable { mutableStateOf("admin") }
     var password by rememberSaveable { mutableStateOf("") }
-    var useTls by rememberSaveable { mutableStateOf(true) }
+    var useTls by rememberSaveable { mutableStateOf(false) }
     var remember by rememberSaveable { mutableStateOf(true) }
     var keepPassword by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -127,7 +127,7 @@ fun LoginScreen(vm: RouterViewModel) {
                     item {
                         Text("Connect to a router", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "Use the RouterOS API. API-SSL (8729) is recommended.",
+                            "Uses the RouterOS API service from IP > Services (port 8728). Turn on Secure for API-SSL (8729).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
