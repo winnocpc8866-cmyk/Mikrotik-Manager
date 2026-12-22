@@ -1148,7 +1148,7 @@ private fun DropdownField(
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled)
                 .fillMaxWidth()
         )
-        androidx.compose.material3.ExposedDropdownMenu(
+        ExposedDropdownMenu(
             expanded = expanded && enabled,
             onDismissRequest = { expanded = false }
         ) {
