@@ -1,88 +1,122 @@
 package com.winer.mikrotikmanager
 
+import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { ManagerScreen() } }
+        setContent { MikroTikTheme { App() } }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ManagerScreen() {
-    var host by remember { mutableStateOf("192.168.88.1") }
-    var port by remember { mutableStateOf("8729") }
-    var user by remember { mutableStateOf("admin") }
-    var pass by remember { mutableStateOf("") }
-    var tls by remember { mutableStateOf(true) }
-    var connected by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Not connected") }
-    var tab by remember { mutableStateOf(0) }
-    var rows by remember { mutableStateOf(listOf<String>()) }
-    var api by remember { mutableStateOf<RouterOsApi?>(null) }
-    val scope = rememberCoroutineScope()
+private fun App(vm: RouterViewModel = viewModel()) {
+    val session by vm.session.collectAsState()
+    val current = session
+    if (current == null) {
+        LoginScreen(vm)
+    } else {
+        ManagerScreen(current) { vm.disconnect() }
+    }
+}
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("WINER MikroTik Manager") }) }
-    ) { padding ->
-        LazyColumn(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Text("Router connection", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(host, { host=it }, label={Text("Router IP / Domain")}, modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(port, { port=it }, label={Text("API Port")}, modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(user, { user=it }, label={Text("Username")}, modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(pass, { pass=it }, label={Text("Password")}, modifier=Modifier.fillMaxWidth())
-                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(tls, { tls=it }); Text("Use API-SSL (recommended)")
-                }
-                Button(onClick = {
-                    scope.launch {
-                        try {
-                            val client=RouterOsApi(host, port.toInt(), user, pass, tls)
-                            client.connect(); api=client; connected=true; status="Connected"
-                        } catch (e: Exception) { connected=false; status=e.message ?: "Connection failed" }
-                    }
-                }, enabled=!connected) { Text("Connect") }
-                Text(status, color=if(connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+/**
+ * An open router session. [canWrite] is true when the logged-in RouterOS account's group
+ * policy includes "write"; read-only accounts see everything but cannot change anything.
+ */
+data class RouterSession(
+    val api: RouterOsApi,
+    val profile: RouterProfile,
+    val canWrite: Boolean
+)
+
+class RouterViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = RouterStore(application)
+
+    private val _profiles = MutableStateFlow(store.load())
+    val profiles: StateFlow<List<RouterProfile>> = _profiles.asStateFlow()
+
+    private val _session = MutableStateFlow<RouterSession?>(null)
+    val session: StateFlow<RouterSession?> = _session.asStateFlow()
+
+    /**
+     * Logs in and opens a session. On success the router is saved as a profile when
+     * [remember] is set; the password is kept only when [keepPassword] is set too.
+     */
+    suspend fun connect(
+        host: String,
+        port: Int,
+        username: String,
+        password: String,
+        useTls: Boolean,
+        remember: Boolean,
+        keepPassword: Boolean
+    ): Result<Unit> {
+        val address = host.trim()
+        val existing = _profiles.value.find { it.matches(address, port, username) }
+        val api = RouterOsApi(address, port, username, password, useTls, existing?.pinnedSha256)
+
+        return runCatching {
+            try {
+                api.login()
+            } catch (e: Exception) {
+                api.close()
+                throw e
             }
-            item {
-                Text("Management", style=MaterialTheme.typography.titleLarge)
-                TabRow(selectedTabIndex=tab) {
-                    listOf("Secrets","Active","Interfaces").forEachIndexed { i, label ->
-                        Tab(selected=tab==i, onClick={tab=i}, text={Text(label)})
-                    }
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick={
-                        scope.launch {
-                            try {
-                                val path=when(tab){0->"/ppp/secret/print";1->"/ppp/active/print";else->"/interface/print"}
-                                rows=api?.command(listOf(path)) ?: emptyList()
-                                status="Loaded ${rows.size} fields"
-                            } catch(e:Exception){status=e.message ?: "Request failed"}
-                        }
-                    }, enabled=connected) { Text("Refresh") }
-                    OutlinedButton(onClick={
-                        scope.launch { api?.close(); api=null; connected=false; status="Disconnected"; rows=emptyList() }
-                    }, enabled=connected) { Text("Disconnect") }
-                }
-            }
-            items(rows) { Text(it, style=MaterialTheme.typography.bodySmall) }
-            item {
-                Text("Prototype: initial connection and read-only commands. Write actions, live traffic polling, saved router profiles and refined light/dark navigation are planned next.", style=MaterialTheme.typography.bodySmall)
-            }
+            // If the policy cannot be read, fail safe: treat the account as read-only.
+            val policies = runCatching { api.policies() }.getOrDefault(emptySet())
+            val profile = RouterProfile(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                name = existing?.name ?: address,
+                host = address,
+                port = port,
+                username = username,
+                useTls = useTls,
+                password = password.takeIf { keepPassword },
+                pinnedSha256 = api.serverSha256 ?: existing?.pinnedSha256
+            )
+            if (remember) saveProfile(profile)
+            _session.value?.api?.close()
+            _session.value = RouterSession(api, profile, canWrite = "write" in policies)
         }
     }
+
+    fun deleteProfile(id: String) {
+        val updated = _profiles.value.filterNot { it.id == id }
+        _profiles.value = updated
+        store.save(updated)
+    }
+
+    fun disconnect() {
+        _session.value?.api?.close()
+        _session.value = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        disconnect()
+    }
+
+    private fun saveProfile(profile: RouterProfile) {
+        val list = _profiles.value.toMutableList()
+        val index = list.indexOfFirst { it.matches(profile.host, profile.port, profile.username) }
+        if (index >= 0) list[index] = profile else list.add(profile)
+        _profiles.value = list
+        store.save(list)
+    }
+
+    private fun RouterProfile.matches(host: String, port: Int, username: String) =
+        this.host == host && this.port == port && this.username == username
 }
