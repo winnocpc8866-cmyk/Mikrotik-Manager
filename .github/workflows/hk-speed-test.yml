@@ -1,0 +1,49 @@
+name: HK Speed Test Android APK
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "HK-Speed-Test/**"
+      - ".github/workflows/hk-speed-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Buildozer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git zip unzip openjdk-17-jdk python3-pip python3-venv             autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev             libtinfo5 cmake libffi-dev libssl-dev
+
+      - name: Install Python build tools
+        run: |
+          python3 -m pip install --user --upgrade pip
+          python3 -m pip install --user "Cython==0.29.36" "buildozer==1.5.0"
+
+      - name: Build Android debug APK
+        working-directory: HK-Speed-Test
+        env:
+          PATH: /home/runner/.local/bin:${{ env.PATH }}
+        run: buildozer -v android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HK-Speed-Test-debug
+          path: HK-Speed-Test/bin/*.apk
+          if-no-files-found: error
+          retention-days: 14
