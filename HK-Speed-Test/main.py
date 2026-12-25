@@ -188,6 +188,7 @@ class SpeedTestApp(App):
         self.peak_card.value.text = "0.0"
         self.progress_bar.value = 0
         self.data_label.text = "Data used: 0.0 MB"
+        self.server_picker.disabled = True
         self.start_button.text = "■  STOP"
         self.start_button.background_color = RED
         self.status_label.text = "Connecting to server..."
@@ -281,6 +282,7 @@ class SpeedTestApp(App):
         self.status_label.text = message
         self.start_button.text = "▶  START"
         self.start_button.background_color = CYAN
+        self.server_picker.disabled = False
         self.server_picker.disabled = False
         self.history_label.text = self.history_text()
         self.progress_bar.value = 100 if self.total else self.progress_bar.value
